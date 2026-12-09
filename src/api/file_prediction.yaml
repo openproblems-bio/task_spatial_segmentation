@@ -18,6 +18,8 @@ info:
           Optional transcript assignment, for methods that assign transcripts to cells themselves
           (e.g. Baysor, Proseg). When given, `process_prediction` uses it instead of looking up each
           transcript in the label image. Its cell IDs must be the label IDs in `segmentation`.
+          The column holding the assignment is set by `process_prediction`'s
+          `--transcript_cell_id_key` (default `cell_id`).
         required: false
         columns:
           - type: long

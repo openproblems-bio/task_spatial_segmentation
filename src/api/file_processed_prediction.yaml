@@ -14,10 +14,11 @@ info:
       - type: dataframe
         name: transcripts
         description: |
-          The transcripts of the unlabelled dataset with their cell assignment: the method's own
-          assignment if it returned one that matches its segmentation, otherwise the label of the
-          segmentation at the transcript's position (see `uns['transcript_assignment']`).
-          The table is computed from this assignment.
+          All transcripts of the unlabelled dataset, with all its columns. `cell_id` is the
+          predicted assignment the table is computed from: the method's own assignment if it
+          returned one, otherwise the label of the segmentation at the transcript's position (see
+          `uns['transcript_assignment']`). The unlabelled dataset's original `cell_id` is kept as
+          `unlabelled_cell_id`.
         required: true
         columns:
           - type: float
@@ -47,7 +48,15 @@ info:
           - type: integer
             name: cell_id
             required: true
-            description: Label ID of the cell the transcript is assigned to (0 = unassigned)
+            description: |
+              Label ID of the cell the transcript is assigned to (0 = unassigned). Transcripts the
+              method assigned to a cell without pixels in `segmentation` are unassigned here.
+          - type: integer
+            name: unlabelled_cell_id
+            required: false
+            description: |
+              `cell_id` of the transcript in the unlabelled dataset (e.g. the vendor's assignment),
+              if present there.
     shapes:
       - type: dataframe
         name: cell_boundaries

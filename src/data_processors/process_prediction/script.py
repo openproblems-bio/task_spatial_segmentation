@@ -14,15 +14,14 @@ from spatialdata.transformations import get_transformation
 par = {
     'input_prediction': 'resources_test/task_spatial_segmentation/mouse_brain_combined/prediction.zarr',
     'input_spatial_unlabelled': 'resources_test/task_spatial_segmentation/mouse_brain_combined/spatial_unlabelled.zarr',
-    'min_assignment_agreement': 0.5,
+    'transcript_cell_id_key': 'cell_id',
     'output': 'output.zarr'
 }
 ## VIASH END
 
-# Columns of the unlabelled transcripts that are kept in the processed prediction.
-# The vendor `cell_id` prior is dropped: `cell_id` is replaced by the predicted assignment.
-TRANSCRIPT_COLUMNS = ["x", "y", "z", "feature_name", "transcript_id", "qv"]
-
+# The `cell_id` of the unlabelled dataset (e.g. the vendor's assignment) is kept under this name,
+# so that metrics can compare it with the predicted assignment in `cell_id`.
+UNLABELLED_CELL_ID = "unlabelled_cell_id"
 
 def label_image_to_array(label_element):
     if isinstance(label_element, xr.DataTree):
@@ -82,50 +81,43 @@ x_coords = np.clip(x_coords, 0, label_image.shape[1] - 1)
 lookup_cell_ids = label_image[y_coords, x_coords].astype(np.int64)
 
 print(">> Reading the transcripts of the unlabelled dataset", flush=True)
-transcript_df = points.compute()
-transcript_df = transcript_df[[c for c in TRANSCRIPT_COLUMNS if c in transcript_df.columns]].reset_index(drop=True)
+transcript_df = points.compute().reset_index(drop=True)
+# All columns of the unlabelled transcripts are kept; its `cell_id` is renamed so that `cell_id`
+# can hold the assignment of the predicted segmentation.
+transcript_df = transcript_df.rename(columns={"cell_id": UNLABELLED_CELL_ID})
 cell_ids = lookup_cell_ids
 assignment_source = "label_lookup"
 
-# Methods that assign transcripts themselves (e.g. Baysor, Proseg) can return that assignment as
-# `points['transcripts']` with `transcript_id` and `cell_id` (0 = unassigned). It replaces the
-# label lookup if its cell IDs refer to the labels of the segmentation.
-if "transcripts" in sdata_pred.points:
-    pred_points = sdata_pred.points["transcripts"]
-    if {"transcript_id", "cell_id"}.issubset(pred_points.columns):
-        print(">> Reading the transcript assignment of the method", flush=True)
-        method_assignment = pred_points[["transcript_id", "cell_id"]].compute()
-        method_assignment = method_assignment.drop_duplicates("transcript_id").set_index("transcript_id")["cell_id"]
-        method_cell_ids = (
-            pd.to_numeric(transcript_df["transcript_id"].map(method_assignment), errors="coerce")
-            .fillna(0)
-            .astype(np.int64)
-            .to_numpy()
-        )
-        assigned = method_cell_ids != 0
-        n_assigned = int(assigned.sum())
-        agreement = float(np.mean(method_cell_ids[assigned] == lookup_cell_ids[assigned])) if n_assigned else 0.0
-        print(
-            f"  {n_assigned} of {len(method_cell_ids)} transcripts assigned by the method; "
-            f"{agreement:.1%} of them lie in the label of their cell",
-            flush=True,
-        )
-        if n_assigned and agreement >= par["min_assignment_agreement"]:
-            cell_ids = method_cell_ids
-            assignment_source = "method"
-        else:
-            print(
-                "  WARNING: the cell IDs of the method's transcript assignment do not match the labels "
-                f"of its segmentation (agreement < {par['min_assignment_agreement']:.0%}). "
-                "Falling back to the label lookup.",
-                flush=True,
-            )
-    else:
-        print(
-            "  WARNING: points['transcripts'] of the prediction has no 'transcript_id' and 'cell_id' "
-            "columns. Using the label lookup.",
-            flush=True,
-        )
+# Methods that assign transcripts to cells themselves (e.g. Baysor, Proseg) can return that
+# assignment in `points['transcripts']`, matched to the unlabelled transcripts by `transcript_id`.
+# If the column `transcript_cell_id_key` is there, it is used instead of the label lookup.
+cell_id_key = par["transcript_cell_id_key"]
+pred_points = sdata_pred.points.get("transcripts")
+if pred_points is not None and {"transcript_id", cell_id_key}.issubset(pred_points.columns):
+    print(f">> Using the method's transcript assignment (column '{cell_id_key}')", flush=True)
+    method_assignment = pred_points[["transcript_id", cell_id_key]].compute()
+    method_assignment = method_assignment.drop_duplicates("transcript_id").set_index("transcript_id")[cell_id_key]
+    method_cell_ids = (
+        pd.to_numeric(transcript_df["transcript_id"].map(method_assignment), errors="coerce")
+        .fillna(0)
+        .astype(np.int64)
+        .to_numpy()
+    )
+    cell_ids = method_cell_ids
+    assignment_source = "method"
+    assigned = method_cell_ids != 0
+    print(
+        f"  {int(assigned.sum())} of {len(method_cell_ids)} transcripts assigned by the method; "
+        f"{np.mean(method_cell_ids[assigned] == lookup_cell_ids[assigned]):.1%} of them lie in the "
+        "label of their cell",
+        flush=True,
+    )
+else:
+    print(
+        f">> No '{cell_id_key}' column in points['transcripts'] of the prediction: "
+        "assigning transcripts by label lookup",
+        flush=True,
+    )
 
 print(">> Converting the segmentation to cell boundaries", flush=True)
 cell_shapes = labels_to_polygons(label_image)
@@ -136,13 +128,14 @@ pixels_to_points = np.linalg.inv(affine_xy(points)) @ affine_xy(segmentation)
 cell_shapes["geometry"] = cell_shapes.geometry.affine_transform([a, b, d, e, xoff, yoff])
 
 # Transcripts, shapes and table must describe the same cells: a transcript assigned to a cell
-# without any pixels in the segmentation (e.g. lost when rasterising) becomes unassigned.
+# without any pixels in the segmentation becomes unassigned.
 without_shape = (cell_ids != 0) & ~np.isin(cell_ids, cell_shapes.index.to_numpy())
 if without_shape.any():
     print(
         f"  {int(without_shape.sum())} transcripts are assigned to "
         f"{len(np.unique(cell_ids[without_shape]))} cells that have no pixels in the segmentation; "
-        "they are set to unassigned",
+        "they are set to unassigned. WARNING: if this is a large fraction, the cell IDs of the "
+        "method's assignment probably do not match the labels of its segmentation.",
         flush=True,
     )
     cell_ids = np.where(without_shape, 0, cell_ids)

@@ -3,13 +3,14 @@ __merge__: ../../api/comp_output_processor.yaml
 name: process_prediction
 
 arguments:
-  - name: "--min_assignment_agreement"
-    type: double
-    default: 0.5
+  - name: "--transcript_cell_id_key"
+    type: string
+    default: cell_id
     description: |
-      A transcript assignment returned by the method is used only if at least this fraction of
-      its assigned transcripts lie in the label of their cell. Otherwise its cell IDs are assumed
-      not to match the segmentation, and the label lookup is used instead.
+      Column of the prediction's `points['transcripts']` that holds the method's own transcript
+      assignment (label IDs, 0 = unassigned). If the prediction has this column, it is used to
+      build the count table; otherwise each transcript is assigned to the label of the
+      segmentation at its position.
 
 resources:
   - type: python_script

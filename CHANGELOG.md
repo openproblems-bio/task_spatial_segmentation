@@ -12,9 +12,9 @@
 
 * Added the `segtraq` metric, which runs all modules of SegTraQ v0.0.9 (`run_all`, one shared label transfer) and reports the metrics of Extended Data Table 1 of the SegTraQ paper as means over cells: coverage (unassigned transcripts, transcripts and genes per cell), morphology (nucleus fraction, nucleus–cell IoU) and expression purity (marker balanced accuracy, contamination strength, RCTD contamination, border admixture, top–bottom similarity, cell-type connectedness and silhouette score).
 
-* Methods can return their own transcript assignment as `points['transcripts']` (`transcript_id`, `cell_id`) in the prediction. `process_prediction` uses it instead of the label lookup when at least `--min_assignment_agreement` (default 0.5) of the assigned transcripts lie in the label of their cell, and records which one it used in `uns['transcript_assignment']`.
+* Methods can return their own transcript assignment as `points['transcripts']` (`transcript_id` plus a cell ID column) in the prediction. If the column named by `process_prediction`'s `--transcript_cell_id_key` (default `cell_id`) is present, it is used instead of the label lookup; `uns['transcript_assignment']` records which one was used.
 
-* The processed prediction contains the transcripts with their cell assignment (`points['transcripts']`) and the cell boundaries traced from the label image (`shapes['cell_boundaries']`), in the coordinates of the transcripts, so that metrics see the same assignment as the count table.
+* The processed prediction contains all transcripts of the unlabelled dataset with their cell assignment (`points['transcripts']`; the unlabelled dataset's original `cell_id` is kept as `unlabelled_cell_id`) and the cell boundaries traced from the label image (`shapes['cell_boundaries']`), in the coordinates of the transcripts, so that metrics see the same assignment as the count table.
 
 ## MAJOR CHANGES
 
