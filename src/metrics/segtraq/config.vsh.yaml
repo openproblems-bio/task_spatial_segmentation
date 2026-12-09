@@ -1,0 +1,178 @@
+__merge__: ../../api/comp_metric.yaml
+
+name: segtraq
+label: SegTraQ
+summary: Segmentation and transcript assignment quality metrics from SegTraQ.
+description: |
+  Runs all modules of SegTraQ (`SegTraQ.run_all`) on the transcripts, cell boundaries and count
+  table of a processed prediction, with the nuclei of the solution and the scRNA-seq reference.
+  Cell types are transferred once from the reference and reused by every module.
+  The component reports the metrics of Extended Data Table 1 of the SegTraQ paper, each summarised
+  as the mean over cells (per-cell metrics) or the value SegTraQ stores for the sample. These
+  metrics need no ground truth segmentation.
+  Category scores (coverage, morphology, expression purity) are not computed here: they scale each
+  metric across methods, which the benchmark's reporting does.
+
+references: &segtraq_reference
+  bibtex: |
+    @software{segtraq,
+      title = {SegTraQ: A toolbox to assess segmentation and transcript assignment quality in spatial transcriptomics data},
+      author = {Lazic, Daria and Meyer-Bender, Matthias and Emons, Martin and Sun, Jieran and Huber, Wolfgang},
+      url = {https://github.com/LazDaria/SegTraQ},
+      version = {0.0.9},
+      year = {2026}
+    }
+
+links:
+  repository: https://github.com/LazDaria/SegTraQ
+  documentation: https://github.com/LazDaria/SegTraQ
+
+info:
+  metrics:
+    - name: segtraq_unassigned_transcripts
+      label: "Unassigned transcripts (%)"
+      summary: "Percentage of transcripts not assigned to any cell."
+      description: "Percentage of the transcripts, after removing control probes and low-quality transcripts, that are not assigned to a cell."
+      references: *segtraq_reference
+      min: 0
+      max: 100
+      maximize: false
+
+    - name: segtraq_transcripts_per_cell
+      label: "Transcripts per cell"
+      summary: "Mean number of transcripts per cell."
+      description: "Number of transcripts assigned to each cell, averaged over cells."
+      references: *segtraq_reference
+      min: 0
+      max: +.inf
+      maximize: true
+
+    - name: segtraq_genes_per_cell
+      label: "Genes per cell"
+      summary: "Mean number of detected genes per cell."
+      description: "Number of distinct genes among the transcripts of each cell, averaged over cells."
+      references: *segtraq_reference
+      min: 0
+      max: +.inf
+      maximize: true
+
+    - name: segtraq_nucleus_fraction
+      label: "Nucleus fraction"
+      summary: "Mean fraction of the matched nucleus covered by the cell."
+      description: "For each cell, the area of its best-matching nucleus that lies inside the cell, divided by the area of the nucleus, averaged over cells. Nuclei are taken from the solution."
+      references: *segtraq_reference
+      min: 0
+      max: 1
+      maximize: true
+
+    - name: segtraq_nucleus_cell_iou
+      label: "Nucleus–cell IoU"
+      summary: "Mean intersection over union of each cell and its nucleus."
+      description: "Intersection over union of each cell and its best-matching nucleus, averaged over cells. Nuclei are taken from the solution."
+      references: *segtraq_reference
+      min: 0
+      max: 1
+      maximize: true
+
+    - name: segtraq_marker_balanced_accuracy
+      label: "Marker balanced accuracy"
+      summary: "Mean balanced accuracy of the positive and negative markers of each cell's type."
+      description: "For each cell, the mean of the fraction of the positive markers of its transferred cell type that are detected and the fraction of its negative markers that are not detected, averaged over cells. Markers are derived from the scRNA-seq reference."
+      references: *segtraq_reference
+      min: 0
+      max: 1
+      maximize: true
+
+    - name: segtraq_contamination_strength
+      label: "Contamination strength"
+      summary: "Mean fraction of a cell's transcripts that are markers of a neighbouring cell type."
+      description: "For each cell, the fraction of its transcripts that are negative markers of its own cell type and positive markers of the cell type of a neighbouring cell, averaged over cells."
+      references: *segtraq_reference
+      min: 0
+      max: 1
+      maximize: false
+
+    - name: segtraq_rctd_contamination
+      label: "RCTD contamination"
+      summary: "Mean contribution of other cell types to each cell, estimated by RCTD."
+      description: "RCTD (full mode, rctd-py) estimates the weight of every reference cell type in each cell. The score is one minus the largest normalised weight (0 = one cell type explains the cell), averaged over cells. NaN when `--run_rctd false`."
+      references: *segtraq_reference
+      min: 0
+      max: 1
+      maximize: false
+
+    - name: segtraq_border_admixture
+      label: "Border admixture"
+      summary: "Mean excess similarity of a cell's border to its neighbours."
+      description: "For each cell, how much better the expression at its border is explained by adding the expression of its neighbourhood, minus that improvement under a permutation null, averaged over cells. 0 means no more neighbour signal at the border than expected by chance."
+      references: *segtraq_reference
+      min: -.inf
+      max: +.inf
+      maximize: false
+
+    - name: segtraq_similarity_top_bottom
+      label: "Top–bottom similarity"
+      summary: "Mean null-corrected similarity of the top and the bottom of each cell."
+      description: "For each cell, the Pearson correlation between the log-normalised expression of its transcripts with the lowest and the highest z positions, minus its mean under a permutation null, averaged over cells. Negative values point to cells stacked vertically. NaN for 2D data."
+      references: *segtraq_reference
+      min: -1
+      max: 1
+      maximize: true
+
+    - name: segtraq_connectedness
+      label: "Cell-type connectedness"
+      summary: "Agreement of the transferred cell types with the cells' expression neighbours."
+      description: "For each cell, the fraction of its neighbours in the k-nearest-neighbour graph (PCA space) that share its transferred cell type, averaged per cell type, then over cell types, and corrected for chance: 1 = all neighbours share the type, 0 = as often as by chance."
+      references: *segtraq_reference
+      min: -1
+      max: 1
+      maximize: true
+
+    - name: segtraq_silhouette_score
+      label: "Cell-type silhouette score"
+      summary: "Silhouette score of the transferred cell types in expression space."
+      description: "Silhouette score of the transferred cell types in the PCA space of the cells' expression: higher values mean that cells are closer to cells of the same type than to cells of other types."
+      references: *segtraq_reference
+      min: -1
+      max: 1
+      maximize: true
+
+arguments:
+  - name: "--input_scrnaseq_reference"
+    __merge__: ../../api/file_scrnaseq_reference.yaml
+    direction: input
+    required: true
+  - name: "--run_rctd"
+    type: boolean
+    default: true
+    description: Compute the RCTD contamination, which is slow on large datasets.
+
+resources:
+  - type: python_script
+    path: script.py
+
+engines:
+  - type: docker
+    image: openproblems/base_python:1
+    setup:
+      - type: python
+        pypi:
+          - segtraq[rctd]==0.0.9
+          - geopandas
+          - rasterio
+          - shapely
+      # rctd-py downloads its Q-matrices (404 MB) on first use; store them in the image so that
+      # the component runs without internet access.
+      - type: docker
+        run: |
+          mkdir -p /opt/rctd && python -c "import urllib.request; urllib.request.urlretrieve('https://github.com/p-gueguen/rctd-py/releases/download/v0.1.1/q_matrices.npz', '/opt/rctd/q_matrices.npz')"
+        env:
+          - RCTD_Q_MATRICES=/opt/rctd/q_matrices.npz
+    __merge__: ../../base/setup_spatialdata_partial.yaml
+  - type: native
+
+runners:
+  - type: executable
+  - type: nextflow
+    directives:
+      label: [hightime, highmem, midcpu]

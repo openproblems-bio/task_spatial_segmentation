@@ -20,12 +20,7 @@ methods = [
 // construct list of metrics
 metrics = [
   ari,
-  segtraq_baseline,
-  segtraq_clustering_stability,
-  segtraq_point_statistics,
-  segtraq_region_similarity,
-  segtraq_supervised,
-  segtraq_volume
+  segtraq
 ]
 
 workflow run_wf {

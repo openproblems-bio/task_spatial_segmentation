@@ -11,6 +11,23 @@ info:
         name: "segmentation"
         description: Segmentation of the data
         required: true
+    points:
+      - type: dataframe
+        name: transcripts
+        description: |
+          Optional transcript assignment, for methods that assign transcripts to cells themselves
+          (e.g. Baysor, Proseg). When given, `process_prediction` uses it instead of looking up each
+          transcript in the label image. Its cell IDs must be the label IDs in `segmentation`.
+        required: false
+        columns:
+          - type: long
+            name: transcript_id
+            required: true
+            description: The `transcript_id` of the transcript in the unlabelled dataset
+          - type: integer
+            name: cell_id
+            required: true
+            description: Label ID of the cell the transcript is assigned to (0 = unassigned)
     tables:
       - type: anndata
         name: table

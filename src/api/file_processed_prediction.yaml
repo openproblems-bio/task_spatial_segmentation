@@ -10,6 +10,57 @@ info:
         name: "segmentation"
         description: Segmentation of the data
         required: true
+    points:
+      - type: dataframe
+        name: transcripts
+        description: |
+          The transcripts of the unlabelled dataset with their cell assignment: the method's own
+          assignment if it returned one that matches its segmentation, otherwise the label of the
+          segmentation at the transcript's position (see `uns['transcript_assignment']`).
+          The table is computed from this assignment.
+        required: true
+        columns:
+          - type: float
+            name: "x"
+            required: true
+            description: x-coordinate of the point
+          - type: float
+            name: "y"
+            required: true
+            description: y-coordinate of the point
+          - type: float
+            name: "z"
+            required: false
+            description: z-coordinate of the point
+          - type: categorical
+            name: feature_name
+            required: true
+            description: Name of the feature
+          - type: long
+            name: transcript_id
+            required: true
+            description: Unique identifier of the transcript
+          - type: float
+            name: qv
+            required: false
+            description: Quality value of the transcript
+          - type: integer
+            name: cell_id
+            required: true
+            description: Label ID of the cell the transcript is assigned to (0 = unassigned)
+    shapes:
+      - type: dataframe
+        name: cell_boundaries
+        description: |
+          One (multi)polygon per cell, traced along the pixel edges of `segmentation` and indexed by
+          `cell_id`. Same coordinates and transformations as `transcripts`. Absent if the segmentation
+          contains no cells.
+        required: false
+        columns:
+          - type: object
+            name: geometry
+            required: true
+            description: Geometry of the cell boundary
     tables:
       - type: anndata
         name: table
@@ -34,9 +85,9 @@ info:
             description: Log1p normalized expression values scaled to unit variance and zero mean
             required: true
         obs:
-          - type: string
+          - type: integer
             name: cell_id
-            description: Cell ID
+            description: Label ID of the cell in `segmentation`, with the dtype of the label image
             required: true
           - type: string
             name: region
@@ -64,4 +115,8 @@ info:
           - type: string
             name: method_id
             description: "A unique identifier for the method"
+            required: true
+          - type: string
+            name: transcript_assignment
+            description: "Where the transcript assignment comes from: 'method' or 'label_lookup'"
             required: true

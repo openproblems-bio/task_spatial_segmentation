@@ -2,6 +2,15 @@ __merge__: ../../api/comp_output_processor.yaml
 
 name: process_prediction
 
+arguments:
+  - name: "--min_assignment_agreement"
+    type: double
+    default: 0.5
+    description: |
+      A transcript assignment returned by the method is used only if at least this fraction of
+      its assigned transcripts lie in the label of their cell. Otherwise its cell IDs are assumed
+      not to match the segmentation, and the label lookup is used instead.
+
 resources:
   - type: python_script
     path: script.py
@@ -11,7 +20,7 @@ engines:
     image: openproblems/base_python:1
     setup:
       - type: python
-        packages: [scikit-learn, scikit-misc]
+        packages: [scikit-learn, scikit-misc, geopandas, rasterio, shapely]
     __merge__: 
       - /src/base/setup_spatialdata_partial.yaml
   - type: native
